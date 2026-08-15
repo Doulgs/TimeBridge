@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  min-height: 100%;
+}
+body {
+  margin: 0;
+  background: #0a0810;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+.brand {
+  font-family: "Bodoni 72", Didot, Georgia, serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  line-height: 1;
+}
+.eyebrow {
+  color: #bda8ff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+.aurora {
+  position: fixed;
+  top: -22rem;
+  right: -16rem;
+  width: 56rem;
+  height: 56rem;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(112, 50, 225, 0.25) 0%,
+    rgba(55, 22, 110, 0.1) 38%,
+    transparent 70%
+  );
+  filter: blur(18px);
+}
