@@ -1,0 +1,46 @@
+{
+  "name": "@timebridge/desktop",
+  "version": "${APPLICATION_VERSION:-0.1.0}",
+  "private": true,
+  "main": "dist/electron/main/index.js",
+  "scripts": {
+    "dev": "concurrently -k \"npm --prefix ../frontend run dev\" \"wait-on tcp:${FRONTEND_PORT:-7777} && npm run dev:electron\"",
+    "build:electron": "esbuild electron/main/index.ts electron/preload/index.ts --bundle --platform=node --format=cjs --outdir=dist/electron --external:electron",
+    "dev:electron": "npm run build:electron && cross-env RENDERER_URL=http://localhost:${FRONTEND_PORT:-7777} electron dist/electron/main/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "build": "npm --prefix ../frontend run build && npm run build:electron && electron-builder"
+  },
+  "build": {
+    "appId": "com.timebridge.desktop",
+    "productName": "TimeBridge",
+    "files": [
+      "dist/electron/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../frontend/out",
+        "to": "frontend"
+      }
+    ]
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "concurrently": "^10.0.5",
+    "cross-env": "^10.1.0",
+    "electron": "^43.4.0",
+    "electron-builder": "^26.15.3",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.11.0",
+    "prettier": "^3.9.6",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.67.0",
+    "wait-on": "^9.1.0"
+  }
+}
