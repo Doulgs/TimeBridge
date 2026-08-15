@@ -1,6 +1,6 @@
 {
   "name": "@timebridge/desktop",
-  "version": "${APPLICATION_VERSION:-0.1.0}",
+  "version": "0.1.0",
   "private": true,
   "main": "dist/electron/main/index.js",
   "scripts": {
