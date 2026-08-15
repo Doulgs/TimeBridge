@@ -1,0 +1,22 @@
+CREATE TABLE workspace_integrations (
+    id VARCHAR(100) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    tenant VARCHAR(100) NOT NULL,
+    tenant_owner VARCHAR(100) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    workspace_id VARCHAR(100) NOT NULL,
+    provider VARCHAR(24) NOT NULL CHECK (provider IN ('GOOGLE', 'CLICKUP')),
+    external_account_id VARCHAR(255),
+    external_account_name VARCHAR(255),
+    access_token_encrypted TEXT,
+    refresh_token_encrypted TEXT,
+    token_expires_at TIMESTAMPTZ,
+    connected_by_user_id VARCHAR(100) NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'CONNECTED' CHECK (status IN ('CONNECTED', 'DISCONNECTED', 'ERROR', 'EXPIRED')),
+    disconnected_at TIMESTAMPTZ,
+    CONSTRAINT uq_workspace_integrations_provider_account UNIQUE (workspace_id, provider, external_account_id),
+    CONSTRAINT fk_workspace_integrations_tenant FOREIGN KEY (tenant) REFERENCES accounts(id),
+    CONSTRAINT fk_workspace_integrations_tenant_owner FOREIGN KEY (tenant_owner) REFERENCES application_config(id),
+    CONSTRAINT fk_workspace_integrations_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+    CONSTRAINT fk_workspace_integrations_connected_by FOREIGN KEY (connected_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+);
