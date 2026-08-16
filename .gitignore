@@ -26,6 +26,7 @@ node_modules/
 out/
 dist/
 .next/
+.next-production/
 .electron/
 target/
 
@@ -89,3 +90,7 @@ CLAUDE.md
 # ============================================================
 
 *.log
+
+# Local browser smoke-test artifacts
+.playwright-cli/
+output/playwright/

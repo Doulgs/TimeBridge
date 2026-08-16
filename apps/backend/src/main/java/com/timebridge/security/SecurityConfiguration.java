@@ -32,7 +32,9 @@ class SecurityConfiguration {
                 .formLogin(form -> form.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/actuator/health", "/actuator/health/**", "/api/auth/register", "/api/auth/login", "/api/integrations/*/callback").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/api/auth/register",
+                                "/api/auth/login", "/api/auth/google/connect", "/api/auth/google/exchange",
+                                "/api/integrations/*/callback").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(tokenAuthenticationFilter, org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
                 .build();

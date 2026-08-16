@@ -1,6 +1,7 @@
 package com.timebridge.integration;
 
 import com.timebridge.auth.AuthService;
+import com.timebridge.auth.GoogleLoginService;
 import com.timebridge.security.AuthenticatedUser;
 import com.timebridge.security.TokenAuthenticationFilter;
 import java.net.URLEncoder;
@@ -36,7 +37,10 @@ public class IntegrationController {
     private final AuthService authService;
     private final String googleClientId, googleClientSecret, googleRedirectUri, clickupClientId, clickupClientSecret, clickupRedirectUri;
     private final TokenEncryptionService tokenEncryptionService;
+    private final GoogleCalendarSyncService googleCalendarSyncService;
+    private final ClickUpSyncService clickUpSyncService;
     private final ObjectMapper objectMapper;
+    private final GoogleLoginService googleLoginService;
     private final SecureRandom secureRandom = new SecureRandom();
     public IntegrationController(JdbcClient jdbcClient, AuthService authService,
             @Value("${timebridge.oauth.google.client-id:}") String googleClientId,
@@ -45,9 +49,25 @@ public class IntegrationController {
             @Value("${timebridge.oauth.clickup.client-id:}") String clickupClientId,
             @Value("${timebridge.oauth.clickup.client-secret:}") String clickupClientSecret,
             @Value("${timebridge.oauth.clickup.redirect-uri:}") String clickupRedirectUri,
-            TokenEncryptionService tokenEncryptionService) {
+            TokenEncryptionService tokenEncryptionService,
+            GoogleCalendarSyncService googleCalendarSyncService, ClickUpSyncService clickUpSyncService,
+            GoogleLoginService googleLoginService) {
         this.jdbcClient = jdbcClient; this.authService = authService; this.googleClientId = googleClientId; this.googleClientSecret = googleClientSecret; this.googleRedirectUri = googleRedirectUri; this.clickupClientId = clickupClientId; this.clickupClientSecret = clickupClientSecret; this.clickupRedirectUri = clickupRedirectUri;
         this.tokenEncryptionService = tokenEncryptionService; this.objectMapper = new ObjectMapper();
+        this.googleCalendarSyncService = googleCalendarSyncService;
+        this.clickUpSyncService = clickUpSyncService;
+        this.googleLoginService = googleLoginService;
+    }
+    @PostMapping("/google/sync")
+    public GoogleCalendarSyncService.SyncResult syncGoogle(@AuthenticationPrincipal AuthenticatedUser user, @RequestParam(required = false) String workspaceId, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) {
+        AuthService.WorkspaceRow workspace = authService.workspaceFor(user.id(), workspaceId);
+        Instant rangeStart = from == null ? Instant.now().minus(java.time.Duration.ofDays(30)) : from;
+        Instant rangeEnd = to == null ? Instant.now().plus(java.time.Duration.ofDays(180)) : to;
+        return googleCalendarSyncService.syncForUser(workspace, user.id(), rangeStart, rangeEnd);
+    }
+    @PostMapping("/clickup/sync")
+    public ClickUpSyncService.SyncResult syncClickUp(@AuthenticationPrincipal AuthenticatedUser user, @RequestParam(required = false) String workspaceId) {
+        return clickUpSyncService.syncForUser(authService.workspaceFor(user.id(), workspaceId));
     }
     @GetMapping
     public List<IntegrationStatus> list(@AuthenticationPrincipal AuthenticatedUser user, @RequestParam(required = false) String workspaceId) {
@@ -78,6 +98,10 @@ public class IntegrationController {
     @Transactional
     public ResponseEntity<Void> callback(@PathVariable String provider, @RequestParam String state, @RequestParam(required = false) String code, @RequestParam(required = false) String error) {
         Provider selected = Provider.from(provider);
+        if (selected == Provider.GOOGLE && googleLoginService.isPendingState(state)) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(googleLoginService.complete(state, code, error)).build();
+        }
         OAuthState oauthState = jdbcClient.sql("""
                 SELECT os.user_id, os.workspace_id, w.account_id FROM oauth_states os
                 JOIN workspaces w ON w.id = os.workspace_id
@@ -137,7 +161,8 @@ public class IntegrationController {
             return;
         }
         jdbcClient.sql("""
-                UPDATE workspace_integrations SET access_token_encrypted = :accessToken, refresh_token_encrypted = :refreshToken,
+                UPDATE workspace_integrations SET access_token_encrypted = :accessToken,
+                refresh_token_encrypted = COALESCE(:refreshToken, refresh_token_encrypted),
                 token_expires_at = :expiresAt, connected_by_user_id = :userId, status = 'CONNECTED', disconnected_at = NULL, updated_at = now()
                 WHERE id = :id
                 """).param("id", existingId).param("accessToken", tokenEncryptionService.encrypt(token.accessToken()))

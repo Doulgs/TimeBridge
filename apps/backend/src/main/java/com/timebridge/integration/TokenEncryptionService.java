@@ -30,4 +30,17 @@ public class TokenEncryptionService {
             return Base64.getEncoder().encodeToString(iv) + "." + Base64.getEncoder().encodeToString(encrypted);
         } catch (Exception exception) { throw new IllegalStateException("Não foi possível proteger o token da integração.", exception); }
     }
+
+    public String decrypt(String encryptedText) {
+        if (!isConfigured()) throw new IllegalStateException("A chave de criptografia da integração não está configurada.");
+        try {
+            String[] parts = encryptedText.split("\\.", 2);
+            if (parts.length != 2) throw new IllegalArgumentException("Formato de token inválido.");
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, Base64.getDecoder().decode(parts[0])));
+            return new String(cipher.doFinal(Base64.getDecoder().decode(parts[1])), StandardCharsets.UTF_8);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Não foi possível ler o token da integração.", exception);
+        }
+    }
 }

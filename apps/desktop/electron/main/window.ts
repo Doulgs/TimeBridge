@@ -7,6 +7,11 @@ export function createMainWindow() {
     height: 860,
     minWidth: 980,
     minHeight: 680,
+    resizable: true,
+    movable: true,
+    minimizable: true,
+    maximizable: true,
+    fullscreenable: true,
     backgroundColor: "#0A0810",
     titleBarStyle: "hiddenInset",
     webPreferences: {

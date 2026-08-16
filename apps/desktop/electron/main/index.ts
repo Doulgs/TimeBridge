@@ -10,7 +10,9 @@ function isTrustedDeepLink(value: string) {
   try {
     const url = new URL(value);
     return (
-      url.protocol === `${protocol}:` && url.hostname === "oauth" && url.pathname === "/callback"
+      url.protocol === `${protocol}:` &&
+      (url.hostname === "oauth" || url.hostname === "auth") &&
+      url.pathname === "/callback"
     );
   } catch {
     return false;

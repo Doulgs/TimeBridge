@@ -10,5 +10,6 @@ export async function apiClient(path: string, init?: RequestInit) {
     const data = (await response.json().catch(() => null)) as { message?: string } | null;
     throw new Error(data?.message ?? `A API respondeu com ${response.status}.`);
   }
+  if (response.status === 204) return undefined;
   return response.json() as Promise<unknown>;
 }

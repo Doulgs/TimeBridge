@@ -40,20 +40,80 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Este e-mail já está em uso.");
         }
 
+        ProvisionedUser user = provisionUser(request.name().trim(), email,
+                passwordEncoder.encode(request.password()), null, null, false,
+                request.accountName(), request.workspaceName(), request.timezone());
+        return issueAuthResponse(user.userId(), email, request.name().trim(), user.workspaceId(),
+                user.workspaceName(), user.accountId(), user.accountName());
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public String loginWithGoogle(String subject, String emailValue, String nameValue, String avatarUrl) {
+        String email = emailValue.trim().toLowerCase(java.util.Locale.ROOT);
+        GoogleUserRow existing = jdbcClient.sql("""
+                SELECT id, google_subject FROM users
+                WHERE google_subject = :subject OR lower(email) = :email
+                ORDER BY CASE WHEN google_subject = :subject THEN 0 ELSE 1 END
+                LIMIT 1
+                """).param("subject", subject).param("email", email)
+                .query((rs, rowNum) -> new GoogleUserRow(rs.getString("id"), rs.getString("google_subject")))
+                .optional().orElse(null);
+        if (existing != null) {
+            if (existing.googleSubject() != null && !existing.googleSubject().equals(subject)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Este e-mail já está associado a outra identidade Google.");
+            }
+            jdbcClient.sql("""
+                    UPDATE users SET google_subject = :subject,
+                        avatar_url = COALESCE(avatar_url, :avatarUrl),
+                        email_verified_at = COALESCE(email_verified_at, now()),
+                        status = 'ACTIVE', updated_at = now()
+                    WHERE id = :id
+                    """).param("subject", subject).param("avatarUrl", avatarUrl).param("id", existing.id()).update();
+            return existing.id();
+        }
+
+        byte[] passwordBytes = new byte[32];
+        secureRandom.nextBytes(passwordBytes);
+        ProvisionedUser user = provisionUser(blankTo(nameValue, email.substring(0, email.indexOf('@'))), email,
+                passwordEncoder.encode(HexFormat.of().formatHex(passwordBytes)), avatarUrl, subject, true,
+                null, null, "America/Sao_Paulo");
+        return user.userId();
+    }
+
+    public AuthResponse authResponseForUser(String userId) {
+        UserRow user = jdbcClient.sql("SELECT id, email, name, password_hash FROM users WHERE id = :id AND status = 'ACTIVE'")
+                .param("id", userId)
+                .query((rs, rowNum) -> new UserRow(rs.getString("id"), rs.getString("email"),
+                        rs.getString("name"), rs.getString("password_hash")))
+                .optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuário inválido."));
+        WorkspaceRow workspace = workspaceFor(user.id(), null);
+        return issueAuthResponse(user.id(), user.email(), user.name(), workspace.id(), workspace.name(),
+                workspace.accountId(), workspace.accountName());
+    }
+
+    private ProvisionedUser provisionUser(String name, String email, String passwordHash, String avatarUrl,
+            String googleSubject, boolean emailVerified, String requestedAccountName, String requestedWorkspaceName,
+            String timezoneValue) {
+
         String userId = id();
         String accountId = id();
         String workspaceId = id();
-        String accountName = blankTo(request.accountName(), request.name() + " Account");
-        String workspaceName = blankTo(request.workspaceName(), request.name() + " Workspace");
+        String accountName = blankTo(requestedAccountName, name + " Account");
+        String workspaceName = blankTo(requestedWorkspaceName, name + " Workspace");
         String accountSlug = uniqueSlug(accountName, "accounts", "tenant_owner", APPLICATION_ID);
         String workspaceSlug = uniqueSlug(workspaceName, "workspaces", "account_id", accountId);
+        String timezone = blankTo(timezoneValue, "America/Sao_Paulo");
 
         jdbcClient.sql("""
-                INSERT INTO users (id, tenant_owner, name, email, password_hash, status, timezone)
-                VALUES (:id, :tenantOwner, :name, :email, :passwordHash, 'ACTIVE', :timezone)
-                """).param("id", userId).param("tenantOwner", APPLICATION_ID).param("name", request.name().trim())
-                .param("email", email).param("passwordHash", passwordEncoder.encode(request.password()))
-                .param("timezone", blankTo(request.timezone(), "America/Sao_Paulo")).update();
+                INSERT INTO users (id, tenant_owner, name, email, password_hash, avatar_url, google_subject,
+                                   email_verified_at, status, timezone)
+                VALUES (:id, :tenantOwner, :name, :email, :passwordHash, :avatarUrl, :googleSubject,
+                        CASE WHEN :emailVerified THEN now() ELSE NULL END, 'ACTIVE', :timezone)
+                """).param("id", userId).param("tenantOwner", APPLICATION_ID).param("name", name)
+                .param("email", email).param("passwordHash", passwordHash).param("avatarUrl", avatarUrl)
+                .param("googleSubject", googleSubject).param("emailVerified", emailVerified)
+                .param("timezone", timezone).update();
 
         jdbcClient.sql("""
                 INSERT INTO accounts (id, tenant, tenant_owner, name, slug)
@@ -72,7 +132,7 @@ public class AuthService {
                 VALUES (:id, :tenant, :tenantOwner, :accountId, :name, :slug, :timezone)
                 """).param("id", workspaceId).param("tenant", accountId).param("tenantOwner", APPLICATION_ID)
                 .param("accountId", accountId).param("name", workspaceName).param("slug", workspaceSlug)
-                .param("timezone", blankTo(request.timezone(), "America/Sao_Paulo")).update();
+                .param("timezone", timezone).update();
 
         jdbcClient.sql("""
                 INSERT INTO workspace_users (tenant, tenant_owner, workspace_id, user_id, role, status)
@@ -95,7 +155,7 @@ public class AuthService {
                 """).param("tenant", accountId).param("tenantOwner", APPLICATION_ID)
                 .param("subscriptionId", subscriptionId).param("planId", planId).update();
 
-        return issueAuthResponse(userId, email, request.name().trim(), workspaceId, workspaceName, accountId, accountName);
+        return new ProvisionedUser(userId, workspaceId, workspaceName, accountId, accountName);
     }
 
     public AuthResponse login(LoginRequest request) {
@@ -166,6 +226,8 @@ public class AuthService {
     private static String blankTo(String value, String fallback) { return value == null || value.isBlank() ? fallback : value.trim(); }
     private static String id() { return UUID.randomUUID().toString(); }
     private record UserRow(String id, String email, String name, String passwordHash) {}
+    private record GoogleUserRow(String id, String googleSubject) {}
+    private record ProvisionedUser(String userId, String workspaceId, String workspaceName, String accountId, String accountName) {}
     public record WorkspaceRow(String id, String name, String accountId, String accountName) {}
     public record RegisterRequest(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 160) String name, @jakarta.validation.constraints.Email @jakarta.validation.constraints.NotBlank String email, @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min = 8, max = 128) String password, String accountName, String workspaceName, String timezone) {}
     public record LoginRequest(@jakarta.validation.constraints.Email @jakarta.validation.constraints.NotBlank String email, @jakarta.validation.constraints.NotBlank String password) {}

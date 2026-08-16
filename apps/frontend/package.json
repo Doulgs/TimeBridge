@@ -18,7 +18,9 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
+    "exceljs": "^4.4.0",
     "framer-motion": "^13.1.0",
+    "jspdf": "^4.2.1",
     "lucide-react": "^1.31.0",
     "next": "16.3.1",
     "radix-ui": "^1.6.7",
@@ -47,6 +49,7 @@
   },
   "overrides": {
     "@emnapi/core": "1.11.3",
-    "@emnapi/wasi-threads": "1.2.2"
+    "@emnapi/wasi-threads": "1.2.2",
+    "uuid": "^11.1.0"
   }
 }
